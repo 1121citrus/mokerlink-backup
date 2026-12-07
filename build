@@ -819,8 +819,10 @@ if [[ "${SCAN}" == "true" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Stage 4b: Scan (Grype — gating; exits non-zero on findings)
-# Runs a full-severity Grype scan.  Exit code blocks the build.
+# Stage 4b: Scan (Grype — gating; --fail-on high blocks the build)
+# Runs a full-severity Grype scan.  A caller's .grype.yaml `ignore:` list
+# filters known/accepted findings before the severity check, same as
+# Trivy's ignorefile.
 # ---------------------------------------------------------------------------
 if [[ "${SCAN_GRYPE}" == "true" ]]; then
     echo "==> Stage 4b: Scan (Grype) ${full_image}:${VERSION}" >&2
@@ -854,7 +856,9 @@ if [[ "${SCAN_GRYPE}" == "true" ]]; then
             _grype_vol=(-v "${script_dir}/.grype.yaml:/.grype.yaml:ro")
             _grype_cfg=(--config /.grype.yaml)
         fi
-        _timed 600 docker run --rm \
+        # Deferred exit: see the matching comment on Stage 4 (Trivy)
+        # above. Scout and every advisory stage still need to run.
+        if ! _timed 600 docker run --rm \
             -v "${_scan_tar}:/scan.tar:ro" \
             -e "GRYPE_DB_CACHE_DIR=${GRYPE_DB_CACHE_DIR}" \
             -v "${GRYPE_CACHE_VOLUME}:${GRYPE_DB_CACHE_DIR}" \
@@ -862,7 +866,11 @@ if [[ "${SCAN_GRYPE}" == "true" ]]; then
             -e GRYPE_DB_AUTO_UPDATE=false \
             "${GRYPE_IMAGE}:${GRYPE_TAG}" \
                 "${_grype_cfg[@]}" \
-                docker-archive:/scan.tar
+                --fail-on high \
+                docker-archive:/scan.tar; then
+            _gate_failed=1
+            _gate_exit=1
+        fi
     fi
 fi
 
