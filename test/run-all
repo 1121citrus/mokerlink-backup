@@ -41,6 +41,20 @@ write_test_summary() {
 EOF
 }
 
+# Package install for the bats container: 3 attempts, 5 s apart, errors
+# on stderr.  The package mirror is this runner's only network dependency,
+# so a transient failure there must not read as a test failure.
+# Single-quoted on purpose: the container's sh expands it, not this script.
+# shellcheck disable=SC2016
+apk_install='apk_install() {
+    for attempt in 1 2 3; do
+        apk add --quiet --no-cache "$@" && return 0
+        echo "test/run-all: package install failed (attempt ${attempt}/3)" >&2
+        [ "${attempt}" -lt 3 ] && sleep 5
+    done
+    return 1
+}'
+
 echo "==> test/run-all: start" >&2
 
 if (
@@ -52,7 +66,7 @@ if (
         --workdir "${PWD}" \
         --entrypoint sh \
         "bats/bats:1.13.0" \
-        -c "apk add --quiet --no-cache docker-cli python3 >/dev/null 2>&1 && bats --print-output-on-failure \$(find test -name '.*' -prune -o -name '*.bats' -print | sort)"
+        -c "${apk_install}; apk_install docker-cli python3 && bats --print-output-on-failure \$(find test -name '.*' -prune -o -name '*.bats' -print | sort)"
 ); then
     finished_at=$(date +%s)
     write_test_summary "passed" 0 "$((finished_at - started_at))"
