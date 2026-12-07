@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.6] - 2026-12-07
+
+### Security
+
+- Move the `aws-backup-base` pin from 1.2.3 to 1.2.4. 1.2.4 only
+  regenerates `aws-backup-base`'s own build/CI tooling; no AL2023,
+  supercronic, or package change, so this repo's scan findings are
+  unaffected.
+
+### Fixed
+
+- `test/run-all`: stop running `bats --recursive test`, which also ran
+  stray `.bats` files under the gitignored `test/.attic/` scratch
+  directory, making the result depend on untracked files instead of the
+  commit. Now lists `.bats` files explicitly, pruning hidden
+  directories, and shows a failing test's output instead of requiring a
+  re-run to diagnose.
+- `test/run-all`: retry the bats container's package install (3
+  attempts, 5 seconds apart) instead of failing the whole run silently
+  on one transient mirror error.
+- `test/staging`: regenerated from the current generator template,
+  restoring fixes that had only existed as hand edits to the previously
+  frozen file — the `SYNOPSIS`/`--help` block, resolving the Trivy
+  ignorefile from the repo root, applying `.grype.yaml` to the Grype
+  advisory, filtering Dive's inefficient-file rows below
+  `DIVE_MIN_WASTED_BYTES`, bounding the Docker Scout advisory with
+  `SCOUT_TIMEOUT_SECONDS`, and shellcheck-clean positional parsing — plus
+  a bounded-timeout SSH reachability probe so a configured but
+  unreachable host skips the live tests instead of hanging or failing
+  them.
+
 ## [1.0.5] - 2026-11-25
 
 ### Changed
@@ -159,6 +190,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+[1.0.6]: https://github.com/1121citrus/mokerlink-backup/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/1121citrus/mokerlink-backup/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/1121citrus/mokerlink-backup/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/1121citrus/mokerlink-backup/compare/v1.0.2...v1.0.3
