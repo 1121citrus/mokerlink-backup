@@ -4,6 +4,54 @@
 
 # test/staging — functional staging tests for mokerlink-backup.
 #
+# SYNOPSIS
+#   test/staging [--image IMAGE]
+#                [--bucket BUCKET] [--bucket-list LIST]
+#                [--aws-config FILE] [--aws-credentials FILE]
+#                [--dryrun | --no-dryrun]
+#                [--host HOST] [--user USER]
+#                [--password PASSWORD | --password-file FILE]
+#                [--identity-file FILE] [--identity-password-file FILE]
+#                [--scan | --no-scan]
+#                [--advise [ADVISEMENTS] | --no-advise] [--no-coverage]
+#                [--cache CACHE_RULES] [--yes]
+#                [--skip-e2e] [--test NAME] [--help]
+#
+# OPTIONS
+#   --image IMAGE    Docker image to test (positional arg also accepted).
+#   --bucket BUCKET  S3 bucket for backup/restore tests.
+#   --bucket-list LIST
+#                    Comma-separated buckets (defaults to --bucket).
+#   --aws-config FILE
+#                    Path to AWS config file.
+#   --aws-credentials FILE
+#                    Path to AWS credentials file.
+#   --dryrun         Pass --dryrun to the container command. Default: on.
+#   --no-dryrun      Disable dryrun mode.
+#   --host HOST      Target host for network-dependent tests.
+#   --user USER      Login user on the target host.
+#   --password PASSWORD
+#                    Login password (prefer --password-file).
+#   --password-file FILE
+#                    File containing the login password.
+#   --identity-file FILE
+#                    SSH private key for the target host.
+#   --identity-password-file FILE
+#                    File containing the SSH key passphrase.
+#   --scan           Run Trivy CVE scan (gating). Default: on.
+#   --no-scan        Skip the Trivy scan (also skips advisories unless
+#                    --advise is given).
+#   --advise [LIST]  Advisory scans: coverage,dive,grype,scout,all.
+#                    Default list: grype,scout. Alias: --advice.
+#   --no-advise      Disable all advisory scans.
+#   --no-coverage    Disable the coverage advisory.
+#   --cache CACHE_RULES
+#                    One-run cache controls (reset=all, skip-update=trivy).
+#   --yes            Skip the confirmation prompt before touching AWS.
+#   --skip-e2e       Skip tests flagged as destructive/end-to-end.
+#   --test NAME      Run only the named test function.
+#   -h|--help        Print this message and exit.
+#
 
 set -euo pipefail
 
@@ -282,30 +330,45 @@ test_staging_trivy_scan() {
         _extra+=(--skip-db-update --skip-java-db-update); }
     local _ignore_mount=()
     if [[ -n "${TRIVYIGNORE_FILE:-}" ]]; then
-        # Mount at a path that preserves the source file's own extension --
-        # Trivy picks its ignorefile parser (plain CVE-list vs YAML) from
-        # the mounted path, not the content, so a fixed ".trivyignore"
-        # destination silently breaks YAML-formatted ignorefiles.
-        local _ignore_basename
-        _ignore_basename=$(basename "${TRIVYIGNORE_FILE}")
-        _ignore_mount=(-v "${PWD}/${TRIVYIGNORE_FILE}:/${_ignore_basename}:ro")
-        _extra+=(--ignorefile "/${_ignore_basename}")
+        # Resolve against the repo root, not $PWD, and require the file:
+        # `docker -v` on a missing host path creates an empty directory.
+        local _ignore_path="${_STAGING_REPO_ROOT:-.}/${TRIVYIGNORE_FILE}"
+        if [[ -f "${_ignore_path}" ]]; then
+            # Mount at a path that preserves the source file's own extension --
+            # Trivy picks its ignorefile parser (plain CVE-list vs YAML) from
+            # the mounted path, not the content, so a fixed ".trivyignore"
+            # destination silently breaks YAML-formatted ignorefiles.
+            local _ignore_basename
+            _ignore_basename=$(basename "${TRIVYIGNORE_FILE}")
+            _ignore_mount=(-v "${_ignore_path}:/${_ignore_basename}:ro")
+            _extra+=(--ignorefile "/${_ignore_basename}")
+        else
+            echo "    WARNING: ${_ignore_path} not found; scanning without an ignorefile" >&2
+        fi
     fi
-    local result=0
+    # Trivy exits 1 on its own fatal errors (no DB, unreadable archive,
+    # timeout), so findings get a distinct exit code: only that code means
+    # "the image has findings"; any other failure means no scan result.
+    local result=0 findings_exit=3
     docker run --rm \
         -v "${_scan_tar}:/scan.tar:ro" \
         -v "${TRIVY_CACHE_VOLUME}:/root/.cache/trivy" \
         "${_ignore_mount[@]}" \
         "${TRIVY_IMAGE}:${TRIVY_TAG}" image \
-            --quiet --no-progress --exit-code 1 \
+            --quiet --no-progress --exit-code "${findings_exit}" \
             --ignore-unfixed --severity HIGH,CRITICAL \
             --timeout 5m \
             "${_extra[@]}" \
             --input /scan.tar 2>&1 || result=$?
     if [[ ${result} -eq 0 ]]; then
         echo "PASS '${FUNCNAME[0]}': no unfixed HIGH/CRITICAL CVEs found"
+    elif [[ ${result} -eq ${findings_exit} ]]; then
+        echo "FAIL '${FUNCNAME[0]}': unfixed HIGH/CRITICAL CVEs found"
+        return 1
     else
-        echo "FAIL '${FUNCNAME[0]}': unfixed HIGH/CRITICAL CVEs found (exit=${result})"
+        echo "FAIL '${FUNCNAME[0]}': Trivy did not complete (exit=${result}); the image was not scanned"
+        [[ "${_CACHE_SKIP_UPDATE_TRIVY}" == "true" ]] &&
+            echo "  --cache skip-update=trivy needs a cached DB; rerun with --cache reset=trivy"
         return 1
     fi
 }
@@ -322,40 +385,90 @@ test_staging_grype_advise() {
     [[ "${_CACHE_SKIP_UPDATE_GRYPE}" == "true" ]] && {
         echo "    Grype DB update skipped (--cache skip-update=grype)" >&2
         _extra+=(-e GRYPE_DB_AUTO_UPDATE=false); }
+    # Apply the repo's accepted-vulnerability policy, as `build` does, so
+    # the advisory report omits findings the project has already reviewed.
+    local _grype_vol=() _grype_cfg=()
+    [[ -f "${_STAGING_REPO_ROOT:-.}/.grype.yaml" ]] && {
+        _grype_vol=(-v "${_STAGING_REPO_ROOT:-.}/.grype.yaml:/.grype.yaml:ro")
+        _grype_cfg=(--config /.grype.yaml); }
     docker run --rm \
         -v "${_scan_tar}:/scan.tar:ro" \
         -v "${GRYPE_CACHE_VOLUME}:/root/.cache/grype" \
+        "${_grype_vol[@]}" \
         "${_extra[@]}" \
         "${GRYPE_IMAGE}:${GRYPE_TAG}" \
-            docker-archive:/scan.tar 2>&1 || true
+            docker-archive:/scan.tar "${_grype_cfg[@]}" 2>&1 || true
     echo "PASS '${FUNCNAME[0]}': Grype advisory scan complete (advisory only)"
 }
 
 # test_staging_scout_advise — run a Docker Scout CVE advisory scan against
 # the staged image.  Skipped when _ADVISE_SCOUT is not "true".  Never returns
 # non-zero (advisory only); scan output goes to stdout for the log.
+# The scan is abandoned after SCOUT_TIMEOUT_SECONDS (default 180).
 # Args: none (uses IMAGE global)
 test_staging_scout_advise() {
     [[ "${_ADVISE_SCOUT}" == "true" ]] || {
         _skip "--no-advise scout: Docker Scout advisory scan skipped"; return 0; }
     printf '  running Docker Scout advisory scan on %s...\n' "${IMAGE}" >&2
-    docker scout cves "${IMAGE}" 2>&1 || true
+    local _timeout_s="${SCOUT_TIMEOUT_SECONDS:-180}"
+    local _tmp _pid _watchdog _rc=0
+    _tmp=$(mktemp "${TMPDIR:-/tmp}/staging-scout-XXXXXX")
+    # Scout can stall indefinitely fetching its advisory data; an advisory
+    # scan must never hang the run.  A watchdog kills the scan at the
+    # deadline, and is itself killed (with its sleep) when the scan ends
+    # first, so a fast scan returns immediately.  Its descriptors are
+    # closed so nothing waiting on them (bats, a pipe) blocks on it.
+    docker scout cves "${IMAGE}" >"${_tmp}" 2>&1 &
+    _pid=$!
+    (
+        trap 'kill "${_sleep}" 2>/dev/null; exit 0' TERM
+        sleep "${_timeout_s}" & _sleep=$!
+        wait "${_sleep}"
+        kill "${_pid}" 2>/dev/null
+    ) </dev/null >/dev/null 2>&1 3>&- &
+    _watchdog=$!
+    wait "${_pid}" 2>/dev/null || _rc=$?
+    kill "${_watchdog}" 2>/dev/null || true
+    wait "${_watchdog}" 2>/dev/null || true
+    # 143 = 128 + SIGTERM: the watchdog fired.
+    (( _rc == 143 )) &&
+        echo "  Docker Scout advisory timed out after ${_timeout_s}s; continuing (advisory only)" >&2
+    cat "${_tmp}"
+    rm -f "${_tmp}"
     echo "PASS '${FUNCNAME[0]}': Docker Scout advisory scan complete (advisory only)"
 }
 
 # test_staging_dive_advise — run a Dive image-layer analysis against the
 # staged image archive.  Skipped when _ADVISE_DIVE is not "true".  Never
 # returns non-zero (advisory only); analysis output goes to stdout for the log.
+# Inefficient-file entries smaller than DIVE_MIN_WASTED_BYTES (default 1000000)
+# are filtered from the output.
 # Args: none (uses _scan_tar, DIVE_* globals)
 test_staging_dive_advise() {
     [[ "${_ADVISE_DIVE}" == "true" ]] || {
         _skip "--no-advise dive: Dive layer analysis skipped"; return 0; }
     printf '  running Dive layer analysis on %s...\n' "${IMAGE}" >&2
+    local _min_bytes="${DIVE_MIN_WASTED_BYTES:-1000000}"
+    # Dive lists every duplicated file, down to a few bytes; keep only the
+    # entries large enough to be worth acting on.  Rows in the
+    # "Inefficient Files:" table are "<count> <size> <unit> <path>".
     docker run --rm \
         -v "${_scan_tar}:/scan.tar:ro" \
         "${DIVE_IMAGE}:${DIVE_TAG}" \
             --source docker-archive --ci \
-            /scan.tar 2>&1 || true
+            /scan.tar 2>&1 \
+        | awk -v min_b="${_min_bytes}" '
+            /^Inefficient Files:/ { in_sec = 1; print; next }
+            in_sec && $1 ~ /^[0-9]+$/ && NF >= 3 {
+                val = $2 + 0; unit = $3
+                if (unit == "GB") bytes = val * 1000000000
+                else if (unit == "MB") bytes = val * 1000000
+                else if (unit == "kB") bytes = val * 1000
+                else bytes = val
+                if (bytes >= min_b) print
+                next
+            }
+            { print }' || true
     echo "PASS '${FUNCNAME[0]}': Dive layer analysis complete (advisory only)"
 }
 
@@ -409,7 +522,7 @@ test_staging_cron_startup() {
         -e "AWS_S3_BUCKET_NAME=test.fake-bucket-for-startup-test" \
         -e "CRON_EXPRESSION=@daily" \
         "${IMAGE}")
-    printf '  container %s started; waiting for scheduler init...\\n' \
+    printf '  container %s started; waiting for scheduler init...\n' \
         "${container_id:0:12}" >&2
 
     sleep 3
@@ -527,6 +640,13 @@ _wait_for_log_pattern() {
     return 1
 }
 
+# Short-circuit --help before sourcing hooks (works even without hooks file).
+for _arg in "$@"; do
+    if [[ "${_arg}" == "-h" || "${_arg}" == "--help" ]]; then
+        show_help; exit 0
+    fi
+done
+
 # ---------------------------------------------------------------------------
 # Repo-specific helpers and test implementations (staging-hooks.sh)
 # ---------------------------------------------------------------------------
@@ -541,6 +661,8 @@ _portable_readlink() {
     fi
 }
 _hooks_file="$(dirname "$(_portable_readlink "${BASH_SOURCE[0]}")")/staging-hooks.sh"
+# Repo root (this script lives in test/), for repo-relative config files.
+_STAGING_REPO_ROOT="$(dirname "$(dirname "${_hooks_file}")")"
 if [[ ! -f "${_hooks_file}" ]]; then
     echo "ERROR: staging-hooks.sh not found: ${_hooks_file}" >&2
     exit 1
@@ -878,9 +1000,10 @@ main() {
                 echo "Run 'test/staging --help' for usage." >&2
                 exit 1 ;;
             *)
-                [[ -z "${IMAGE}" ]] && IMAGE="$1" || {
+                # Only one positional (the image); a second is an error.
+                [[ -n "${IMAGE}" ]] && {
                     echo "Unexpected argument: $1" >&2; exit 1; }
-                ;;
+                IMAGE="$1" ;;
         esac
         shift
     done
