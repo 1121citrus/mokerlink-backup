@@ -101,8 +101,10 @@ RUN set -eux; \
 COPY --chmod=755 ./src/bin/* /usr/local/bin
 COPY --chmod=755 ./src/common-functions /usr/local/bin/
 
-USER mokerlink-backup
+# Numeric uid (the ARG UID default) so a runtime can verify the user is
+# not root without reading /etc/passwd (hadolint DL3066).
+USER 10001
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 CMD /usr/local/bin/healthcheck
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 CMD [ "/usr/local/bin/healthcheck" ]
 
 CMD [ "/usr/local/bin/startup" ]
