@@ -177,14 +177,14 @@ IMAGE_NAME=mokerlink-backup
 
 # Tool image references — edit these variables to update tool versions.
 BATS_KCOV_IMAGE=1121citrus/bats-kcov
-BATS_KCOV_TAG=latest
+BATS_KCOV_TAG=1.0.6
 DIVE_DOCKER_CLIENT_API=1.47
 DIVE_IMAGE=wagoodman/dive
 DIVE_TAG=v0.13.1
 GRYPE_IMAGE=anchore/grype
 GRYPE_TAG=v0.112.0
 HADOLINT_IMAGE=hadolint/hadolint
-HADOLINT_TAG=v2.14.0
+HADOLINT_TAG=v2.15.0
 MARKDOWNLINT_IMAGE=ghcr.io/igorshubovych/markdownlint-cli
 MARKDOWNLINT_TAG=v0.48.0
 SCC_IMAGE=ghcr.io/boyter/scc
@@ -192,7 +192,7 @@ SCC_TAG=v3.7.0
 SHELLCHECK_IMAGE=koalaman/shellcheck
 SHELLCHECK_TAG=v0.11.0
 TRIVY_IMAGE=aquasec/trivy
-TRIVY_TAG=0.70.0
+TRIVY_TAG=0.71.2
 
 TRIVY_CACHE_VOLUME=mokerlink-backup-trivy-cache
 GRYPE_CACHE_VOLUME=mokerlink-backup-grype-cache

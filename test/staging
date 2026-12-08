@@ -57,13 +57,13 @@ set -euo pipefail
 
 # Tool image pins
 BATS_KCOV_IMAGE=1121citrus/bats-kcov
-BATS_KCOV_TAG=latest
+BATS_KCOV_TAG=1.0.6
 DIVE_IMAGE=wagoodman/dive
 DIVE_TAG=v0.13.1
 GRYPE_IMAGE=anchore/grype
 GRYPE_TAG=v0.112.0
 TRIVY_IMAGE=aquasec/trivy
-TRIVY_TAG=0.70.0
+TRIVY_TAG=0.71.2
 ALPINE_IMAGE=alpine
 ALPINE_TAG=3.21
 
