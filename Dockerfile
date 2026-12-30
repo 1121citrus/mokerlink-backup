@@ -6,11 +6,11 @@
 # Copyright (C) 2025 James Hanlon [mailto:jim@hanlonsoftware.com]
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# aws-backup-base 1.2.4 (AL2023 2023.12.20261102, supercronic v0.2.49 built
-# with Go 1.27.4, python3-pygments excluded), pinned by multi-arch index
+# aws-backup-base 1.2.5 (AL2023 2023.12.20261102, supercronic v0.2.49 built
+# with Go 1.27.5, python3-pygments excluded), pinned by multi-arch index
 # digest so builds are reproducible rather than tracking whatever `:latest`
 # points at.
-ARG BASE_IMAGE=1121citrus/aws-backup-base@sha256:eb11148530e42f5e0506a1ea7a136dc1fc486f6774288bab37a341ddf1789620
+ARG BASE_IMAGE=1121citrus/aws-backup-base@sha256:0f51d6804ea9338b1f5ebcef8d2cd9ccc9c225fc5059cb2bd5079d9eaeedac92
 ARG VERSION=dev
 ARG GIT_COMMIT=unknown
 ARG BUILD_DATE=unknown
