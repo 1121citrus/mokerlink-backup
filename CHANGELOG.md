@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.7] - 2026-12-30
+
+### Security
+
+- Move the `aws-backup-base` pin from 1.2.4 to 1.2.5, whose supercronic
+  is built with Go 1.27.5 (fixes CVE-2026-97044, CVE-2026-97047,
+  CVE-2026-97048, CVE-2026-97049, CVE-2026-97050 and CVE-2026-97053).
+- Rebuild so the `dnf upgrade --releasever=latest` layer picks up the
+  Amazon Linux 2023 fixes published since 1.0.6 (expat, glibc, dbus and
+  others; 34 HIGH findings in the 1.0.6 image).
+- Record CVE-2026-144963 (GHSA-c3cf-rq9c-2hg9, `docutils` 0.16 from the
+  newest AL2023 `python3-docutils`) in `.grype.yaml` and `.scoutignore`,
+  as in pg-volume-backup: `awscli-2` loads docutils at import and
+  requires a version below 0.20, and the fix is only in 0.23.1. Grype
+  now gates the build, so the reviewed exception has to be recorded.
+  `SECURITY.md` describes it and now names the 1.2.5 pin and Grype's
+  gating role.
+
+### Changed
+
+- `Dockerfile`: `USER 10001` (the `UID` build argument's default)
+  replaces the account name, and `HEALTHCHECK` uses exec form, for
+  hadolint v2.15.0 (DL3066, DL3025). Runtime behavior is unchanged.
+- `build`, `test/staging`: regenerated with hadolint v2.15.0, Trivy
+  0.71.2 and bats-kcov 1.0.6 (was `latest`).
+
+### Fixed
+
+- `build`: Stage 4b (Grype) now passes `--fail-on high` and checks the
+  exit code, so a HIGH finding fails the build as the stage's own
+  comment says. Before, Grype never blocked a build.
+
 ## [1.0.6] - 2026-12-07
 
 ### Security
@@ -190,6 +222,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+[1.0.7]: https://github.com/1121citrus/mokerlink-backup/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/1121citrus/mokerlink-backup/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/1121citrus/mokerlink-backup/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/1121citrus/mokerlink-backup/compare/v1.0.3...v1.0.4
