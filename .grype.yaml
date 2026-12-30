@@ -7,10 +7,9 @@
 # Alpine to Amazon Linux 2023 in v1.0.1; none of those apk packages exist in
 # the image any more, so the entries were dead weight. Replaced with the
 # findings an unsuppressed `grype docker-archive:...` reports against the
-# current `aws-backup-base` 1.2.3 pin, verified 2026-11-24. Grype is
-# informational only (no `fail-on-severity`; see SECURITY.md), so these
-# entries exist to keep the advisory report free of noise, not to pass a
-# gate.
+# current `aws-backup-base` 1.2.3 pin, verified 2026-11-24. Grype gates
+# the build at HIGH (`--fail-on high`, build Stage 4b), so a HIGH entry
+# here is a reviewed exception, not only noise reduction.
 #
 # All entries below require Python >= 3.10; the base image ships Python 3.9.
 # See SECURITY.md "Open vulnerabilities" for the per-package detail.
@@ -64,4 +63,15 @@ ignore:
   - vulnerability: GHSA-xmj3-9gf7-h52w
     package:
       name: setuptools
+      type: python
+
+  # 2026-12-30: docutils 0.16 (python3-docutils, the newest AL2023 build).
+  # awscli-2 imports it at startup and requires
+  # python3.9dist(docutils) >= 0.10 with < 0.20; the fix is only in 0.23.1.
+  # awscli uses docutils only to render `aws help` from its own bundled
+  # documentation, which the image never runs. Same finding as
+  # CVE-2026-144963 in .scoutignore; see SECURITY.md.
+  - vulnerability: GHSA-c3cf-rq9c-2hg9
+    package:
+      name: docutils
       type: python

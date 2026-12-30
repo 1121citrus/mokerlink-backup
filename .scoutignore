@@ -36,3 +36,11 @@ CVE-2026-97689
 CVE-2022-40897
 CVE-2024-6345
 CVE-2025-47273
+
+# docutils 0.16 (python3-docutils, the newest AL2023 build; see SECURITY.md).
+# awscli-2 imports it at startup and requires
+# python3.9dist(docutils) >= 0.10 with < 0.20; the fix is only in 0.23.1.
+# awscli uses docutils only to render `aws help` from its own bundled
+# documentation. The image never runs `aws help` and processes no
+# untrusted reStructuredText. Added 2026-12-30, aws-backup-base 1.2.5 pin.
+CVE-2026-144963

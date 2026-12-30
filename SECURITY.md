@@ -151,16 +151,16 @@ docker buildx imagetools inspect 1121citrus/mokerlink-backup:<version> \
     --format '{{json .Provenance}}'
 ```
 
-## CVE status (last reviewed 2026-11-24)
+## CVE status (last reviewed 2026-12-30)
 
 Three scanners run on every build. The posture below reflects the pinned
-`aws-backup-base` 1.2.3 digest
-`sha256:dc4c176e47b9d1b818c149466bcb61ed2e5ea643a0d947d6b8fc8519b2b14852`.
+`aws-backup-base` 1.2.5 digest
+`sha256:0f51d6804ea9338b1f5ebcef8d2cd9ccc9c225fc5059cb2bd5079d9eaeedac92`.
 
 | Scanner | Role | Blocks build? |
 | --- | --- | --- |
 | Trivy | Gating (`--exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL`) | Yes |
-| Grype | Full severity, informational output (no `fail-on-severity`) | No |
+| Grype | Gating (`--fail-on high`), filtered by `.grype.yaml` | Yes |
 | Docker Scout | Gating, filtered against `.scoutignore` before failing (see below) | Only on an unreviewed finding |
 
 ### Trivy (gating scan)
@@ -302,13 +302,30 @@ python3-setuptools` tops out at 59.6.0-2.amzn2023.0.6). Both suppressed in
 `.grype.yaml`; not reported by Trivy (below its HIGH/CRITICAL gate) or the
 `.trivyignore` suppression list.
 
+#### docutils — RPM version 0.16 (Grype and Scout)
+
+`awscli-2` imports `docutils` at startup, so the `python3-docutils` RPM
+cannot be removed: without it every `aws` command fails. The installed
+`0.16-4.amzn2023.0.3` is the newest AL2023 build. The fix is only in
+docutils 0.23.1, and `awscli-2` requires `python3.9dist(docutils) >=
+0.10` with `< 0.20`. The AWS CLI uses docutils only to render `aws help`
+from its own bundled documentation. This image never runs `aws help` and
+processes no untrusted reStructuredText. Trivy does not report it.
+Recorded 2026-12-30, the same exception as pg-volume-backup's.
+
+| CVE (Grype GHSA) | Severity | Fix version | Status |
+| --- | --- | --- | --- |
+| CVE-2026-144963 (GHSA-c3cf-rq9c-2hg9) | HIGH | 0.23.1 | `awscli-2` requires docutils below 0.20; in `.grype.yaml` and `.scoutignore` |
+
+Review this entry when AL2023 ships a `python3-docutils` build with the
+fix, or an `awscli-2` that accepts docutils 0.23.1 or newer.
+
 #### supercronic — Go stdlib (inherited from base image)
 
-`aws-backup-base` 1.2.3 builds `supercronic` v0.2.49 with Go 1.27.4,
-resolving the 10 Go `stdlib` findings reported against the 1.2.2-pinned
-Go 1.27.3 build: 8 HIGH (`CVE-2026-97033` through `-97039`, `-97043`) and
-2 Medium (`CVE-2026-97054`, `GO-2026-6859`). See "Resolved 2026-11-24"
-below.
+`aws-backup-base` 1.2.5 builds `supercronic` v0.2.49 with Go 1.27.5,
+which fixes the six HIGH Go `stdlib` findings of the 1.2.4 build
+(`CVE-2026-97044`, `-97047`, `-97048`, `-97049`, `-97050`, `-97053`).
+Trivy reports no finding against it (verified 2026-12-30).
 
 #### perl — false positives (Scout only)
 
